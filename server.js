@@ -123,6 +123,40 @@ async function haPost(apiPath, body) {
   if (!r.ok) throw new Error('Home Assistant antwoordde ' + r.status + ': ' + (await r.text()).slice(0, 200));
 }
 
+// ── Eerstvolgende bezettingen als sensoren in Home Assistant ──────────────
+// sensor.volgende_bezetting_1..3, state "gasten|van|tot|personen" (of "geen").
+// Gebruikt door de Hoeve-widget op de telefoon. Sensoren die via de API worden gezet
+// overleven geen herstart van Home Assistant: daarom bij het starten, na elke opslag
+// van app-data.json en elk halfuur opnieuw.
+const BEZ_SENSORS = 3;
+const lokaleDatum = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
+function volgendeBezettingen() {
+  const f = Object.values(index.files).find(x => x.name === 'app-data.json' && !x.trashed);
+  if (!f) return [];
+  let data;
+  try { data = JSON.parse(fs.readFileSync(path.join(BLOBS, f.id), 'utf8')); } catch (e) { return []; }
+  const vandaag = lokaleDatum();
+  const dag = v => String(v || '').slice(0, 10);
+  return (Array.isArray(data && data.bezetting) ? data.bezetting : [])
+    .filter(b => /^\d{4}-\d{2}-\d{2}/.test(b.van || '') && /^\d{4}-\d{2}-\d{2}/.test(b.tot || '') && dag(b.tot) >= vandaag)
+    .sort((a, b) => dag(a.van).localeCompare(dag(b.van)))
+    .slice(0, BEZ_SENSORS);
+}
+async function pushBezetting() {
+  const lijst = volgendeBezettingen();
+  for (let i = 0; i < BEZ_SENSORS; i++) {
+    const b = lijst[i];
+    const clean = v => String(v == null ? '' : v).replace(/[|\r\n\s]+/g, ' ').trim();
+    const state = b ? [clean(b.gasten).slice(0, 80) || 'Gasten', b.van.slice(0, 10), b.tot.slice(0, 10), /^\d+$/.test(clean(b.pers)) ? clean(b.pers) : ''].join('|') : 'geen';
+    await haPost('/api/states/sensor.volgende_bezetting_' + (i + 1), { state, attributes: { friendly_name: 'Volgende bezetting ' + (i + 1), icon: 'mdi:calendar-account' } });
+  }
+}
+let pushTimer = null;
+function schedulePush(delay) {
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => pushBezetting().catch(e => console.error('Bezetting-sensoren bijwerken mislukt:', e.message)), delay == null ? 2000 : delay);
+}
+
 // ── routes ────────────────────────────────────────────────────────────────
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
@@ -163,6 +197,7 @@ async function handle(req, res) {
     const f = { id: newId(), name: meta.name || 'bestand', mimeType: meta.mimeType || filePart.type || 'application/octet-stream', parents: meta.parents || [], description: meta.description || '', createdTime: now(), modifiedTime: now(), size: filePart.body.length };
     await fsp.writeFile(path.join(BLOBS, f.id), filePart.body);
     index.files[f.id] = f; await saveIndex();
+    if (f.name === 'app-data.json') schedulePush();
     return send(res, 200, view(f));
   }
   let m = /^\/upload\/drive\/v3\/files\/([a-zA-Z0-9_-]+)$/.exec(p);
@@ -171,6 +206,7 @@ async function handle(req, res) {
     const body = await readBody(req);
     await fsp.writeFile(path.join(BLOBS, f.id), body);
     f.size = body.length; f.modifiedTime = now(); await saveIndex();
+    if (f.name === 'app-data.json') schedulePush();
     return send(res, 200, view(f));
   }
   m = /^\/drive\/v3\/files\/([a-zA-Z0-9_-]+)$/.exec(p);
@@ -287,3 +323,5 @@ http.createServer((req, res) => {
   if (ONLY_INGRESS && ip !== INGRESS_IP) { res.writeHead(403); return res.end('Alleen via Home Assistant'); }
   handle(req, res).catch(e => { console.error(req.method, req.url, e); if (!res.headersSent) err(res, 500, e.message); else res.end(); });
 }).listen(PORT, () => console.log('Hoeve Beheer luistert op poort', PORT, '– data in', DATA));
+schedulePush(15000);
+setInterval(() => schedulePush(0), 30 * 60 * 1000);
