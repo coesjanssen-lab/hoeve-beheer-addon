@@ -138,7 +138,16 @@ async function haPost(apiPath, body) {
 // overleven geen herstart van Home Assistant: daarom bij het starten, na elke opslag
 // van app-data.json en elk halfuur opnieuw.
 const BEZ_SENSORS = 3;
-const lokaleDatum = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
+// Altijd JJJJ-MM-DD, ook als deze Node-versie 'sv-SE' niet kent (dan kwam er MM/DD/JJJJ uit en klopte het vergelijken niet).
+function lokaleDatum() {
+  try {
+    const p = {};
+    for (const { type, value } of new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())) p[type] = value;
+    const d = p.year + '-' + p.month + '-' + p.day;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+  } catch (e) {}
+  return new Date().toISOString().slice(0, 10);
+}
 function volgendeBezettingen() {
   const f = Object.values(index.files).find(x => x.name === 'app-data.json' && !x.trashed);
   if (!f) return [];
