@@ -15,6 +15,12 @@ Iedere Home Assistant-gebruiker (ook zonder beheerdersrechten) kan de app openen
 Na een Tommy-import of "Maak schoonmaakrooster" gaat het rooster direct naar Home
 Assistant (event `hoeve_beheer_rooster`). Er is geen webhook-adres nodig.
 
+## Sensoren voor de widget
+De eerstvolgende drie bezettingen staan als `sensor.volgende_bezetting_1` t/m `_3` in Home Assistant
+(waarde `gasten|van|tot|personen`, of `geen`). Ze worden bijgewerkt bij het starten, na elke opslag van
+de app-data en elk halfuur. Het zijn sensoren zonder register: ze verdwijnen bij een herstart van
+Home Assistant tot de add-on ze opnieuw zet (maximaal een halfuur).
+
 ## Logboek vanuit automatiseringen
 Een regel toevoegen aan het logboek zonder de app te openen (alleen bereikbaar via Home Assistant):
 
