@@ -113,14 +113,23 @@ function send(res, status, obj, headers) {
 }
 const err = (res, status, message) => send(res, status, { error: { code: status, message } });
 
+// Onder s6-overlay staat de token soms niet in de omgeving van het proces maar alleen in een bestand.
+function supervisorToken() {
+  if (process.env.SUPERVISOR_TOKEN) return process.env.SUPERVISOR_TOKEN;
+  if (process.env.HASSIO_TOKEN) return process.env.HASSIO_TOKEN;
+  for (const d of ['/run/s6/container_environment', '/var/run/s6/container_environment']) {
+    try { const t = fs.readFileSync(path.join(d, 'SUPERVISOR_TOKEN'), 'utf8').trim(); if (t) return t; } catch (e) {}
+  }
+  return '';
+}
 async function haPost(apiPath, body) {
-  const token = process.env.SUPERVISOR_TOKEN;
+  const token = supervisorToken();
   const r = await fetch(SUPERVISOR + apiPath, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     body: JSON.stringify(body)
   });
-  if (!r.ok) throw new Error('Home Assistant antwoordde ' + r.status + ': ' + (await r.text()).slice(0, 200));
+  if (!r.ok) throw new Error('Home Assistant antwoordde ' + r.status + (token ? '' : ' (geen Supervisor-token gevonden)') + ': ' + (await r.text()).slice(0, 200));
 }
 
 // ── Eerstvolgende bezettingen als sensoren in Home Assistant ──────────────
