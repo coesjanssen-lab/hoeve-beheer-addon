@@ -148,6 +148,38 @@ function lokaleDatum() {
   } catch (e) {}
   return new Date().toISOString().slice(0, 10);
 }
+// Eigen retraites staan in Tommy als losse deelnemers ("Achternaam, Voornaam") met dezelfde data.
+// Twee of meer van zulke deelnemers worden samen een reservering met de titel van de bijeenkomst.
+// Een enkele naam is iemand die de hele Hoeve huurt en blijft dus staan.
+function isDeelnemer(naam) {
+  const d = String(naam || '').split(',').map(t => t.trim().toLowerCase());
+  return d.length === 2 && !!d[0] && !!d[1] && d[0] !== d[1] && !d[0].startsWith('klus');
+}
+function retraiteTitel(van, tot) {
+  const a = Date.parse(van + 'T00:00:00Z'), nachten = (Date.parse(tot + 'T00:00:00Z') - a) / 86400000;
+  const weekdag = new Date(a).getUTCDay();
+  if (weekdag === 1 && nachten === 4) return 'Tot rust kom midweek';
+  if (weekdag === 5 && nachten === 2) return 'Stilte weekend';
+  return null;
+}
+function retraitesSamenvoegen(lijst) {
+  const sleutel = b => b.van.slice(0, 10) + '|' + b.tot.slice(0, 10);
+  const groepen = new Map();
+  for (const b of lijst) {
+    if (!isDeelnemer(b.gasten) || !retraiteTitel(...sleutel(b).split('|'))) continue;
+    if (!groepen.has(sleutel(b))) groepen.set(sleutel(b), new Set());
+    groepen.get(sleutel(b)).add(b.gasten.trim().toLowerCase());
+  }
+  const uit = [], klaar = new Set();
+  for (const b of lijst) {
+    const k = sleutel(b), namen = groepen.get(k);
+    if (!namen || namen.size < 2 || !isDeelnemer(b.gasten)) { uit.push(b); continue; }
+    if (klaar.has(k)) continue;
+    klaar.add(k);
+    uit.push({ ...b, gasten: retraiteTitel(...k.split('|')), pers: String(namen.size) });
+  }
+  return uit;
+}
 function volgendeBezettingen() {
   const f = Object.values(index.files).find(x => x.name === 'app-data.json' && !x.trashed);
   if (!f) return [];
@@ -155,10 +187,10 @@ function volgendeBezettingen() {
   try { data = JSON.parse(fs.readFileSync(path.join(BLOBS, f.id), 'utf8')); } catch (e) { return []; }
   const vandaag = lokaleDatum();
   const dag = v => String(v || '').slice(0, 10);
-  return (Array.isArray(data && data.bezetting) ? data.bezetting : [])
+  const lijst = retraitesSamenvoegen((Array.isArray(data && data.bezetting) ? data.bezetting : [])
     .filter(b => /^\d{4}-\d{2}-\d{2}/.test(b.van || '') && /^\d{4}-\d{2}-\d{2}/.test(b.tot || '') && dag(b.tot) >= vandaag)
-    .sort((a, b) => dag(a.van).localeCompare(dag(b.van)))
-    .slice(0, BEZ_SENSORS);
+    .sort((a, b) => dag(a.van).localeCompare(dag(b.van))));
+  return lijst.slice(0, BEZ_SENSORS);
 }
 async function pushBezetting() {
   const lijst = volgendeBezettingen();
