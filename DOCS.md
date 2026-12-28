@@ -21,6 +21,10 @@ De eerstvolgende drie bezettingen staan als `sensor.volgende_bezetting_1` t/m `_
 de app-data en elk halfuur. Het zijn sensoren zonder register: ze verdwijnen bij een herstart van
 Home Assistant tot de add-on ze opnieuw zet (maximaal een halfuur).
 
+Twee of meer losse deelnemers met dezelfde data tellen als één reservering, met de titel van de
+bijeenkomst: maandag t/m vrijdag "Tot rust kom midweek", vrijdag t/m zondag "Stilte weekend".
+Personen is dan het aantal deelnemers. Een enkele naam (iemand die de hele Hoeve huurt) blijft staan.
+
 ## Logboek vanuit automatiseringen
 Een regel toevoegen aan het logboek zonder de app te openen (alleen bereikbaar via Home Assistant):
 
